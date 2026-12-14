@@ -456,6 +456,12 @@ pub async fn ai_merge(
     Ok(AiResult { text, truncated: ta || tb })
 }
 
+/// The Stop button of the AI panel / AI buttons.
+#[tauri::command]
+pub fn ai_cancel() {
+    crate::ai::cancel();
+}
+
 /// Settings → AI → Test: a tiny request with the values typed in the dialog.
 #[tauri::command]
 pub async fn ai_test(provider: String, api_key: String, model: String) -> Result<String, String> {

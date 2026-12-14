@@ -29,9 +29,16 @@ const cur = () => S.tabs[S.active] || null;
 const aiOn = () => !!S.settings?.ai_enabled;
 const isDeepSeek = () => S.settings?.ai_provider === 'deepseek';
 const isClaudeCli = () => S.settings?.ai_provider === 'claude-cli';
-const aiKey = () => (isClaudeCli() ? 'cli' : (isDeepSeek() ? S.settings?.deepseek_api_key : S.settings?.anthropic_api_key) || '');
-const aiProviderName = () => (isDeepSeek() ? 'DeepSeek' : isClaudeCli() ? 'Claude Code CLI' : 'Anthropic Claude');
-const aiModel = () => (isDeepSeek() ? S.settings?.deepseek_model : S.settings?.ai_model) || '';
+const isOllama = () => S.settings?.ai_provider === 'ollama';
+const aiKey = () => (isOllama() ? S.settings?.ollama_model || '' : isClaudeCli() ? 'cli' : (isDeepSeek() ? S.settings?.deepseek_api_key : S.settings?.anthropic_api_key) || '');
+const aiProviderName = () => (isOllama() ? 'Ollama' : isDeepSeek() ? 'DeepSeek' : isClaudeCli() ? 'Claude Code CLI' : 'Anthropic Claude');
+const aiModel = () => (isOllama() ? S.settings?.ollama_model : isDeepSeek() ? S.settings?.deepseek_model : S.settings?.ai_model) || '';
+// Stop of the running AI requests (backend ai_cancel). The next request waits
+// until the stop has reached the backend, so it is not stopped itself.
+let aiStopping = Promise.resolve();
+const aiStop = () => (aiStopping = invoke('ai_cancel').catch(() => {}));
+// Closes the AI panel and stops its request (a local model would keep working).
+const closeAiPanel = () => { const p = document.querySelector('.ai-panel'); p?.stopAi?.(); p?.remove(); };
 
 async function saveSettings() {
   try { await invoke('save_settings', { settings: S.settings }); } catch (e) { toast(String(e), 'err'); }
@@ -520,7 +527,7 @@ function codeBlock(text) {
  * actions(answer) -> buttons shown under each answer.
  */
 function aiPanel(title, run, presets = [], actions = () => []) {
-  document.querySelector('.ai-panel')?.remove();
+  closeAiPanel();
   if (!aiOn()) { toast(t('Az AI funkciók ki vannak kapcsolva (Beállítások → AI).'), 'err'); return; }
   if (!aiKey()) {
     toast(t('Az AI funkciókhoz add meg az API kulcsot (vagy válaszd a Claude Code CLI-t) a Beállításokban.'), 'err');
@@ -532,17 +539,25 @@ function aiPanel(title, run, presets = [], actions = () => []) {
   const input = h('textarea.inp.ai-ask', { rows: 2, placeholder: t('Kérj valamit a jegyzettel… (Enter: küldés, Shift+Enter: új sor)') });
   const send = h('button.btn.sm.ai', { on: { click: () => ask(input.value.trim()) } }, icon('sparkle'), t('Küldés'));
   let busy = false;
+  let stopped = false;
+  const stopBtn = h('button.btn.sm', { style: { display: 'none' }, title: 'Esc', on: { click: () => stop() } }, icon('stop'), t('Leállítás'));
+  // the request is dropped in the backend; its answer (or error) is not shown
+  const stop = () => { if (!busy) return; stopped = true; aiStop(); };
   const ask = async (q) => {
     if (busy) return;
     busy = true;
-    send.disabled = true;
+    stopped = false;
+    send.style.display = 'none';
+    stopBtn.style.display = '';
     if (q) body.append(h('div.ai-q', q));
     input.value = '';
     const wait = h('div.ai-thinking', icon('sparkle', 'spin'), t('Az AI dolgozik…'));
     body.append(wait);
     wait.scrollIntoView({ block: 'end' });
     try {
+      await aiStopping;
       const res = await run(q || null, history.slice());
+      if (stopped) { wait.replaceWith(h('div.ai-q', t('Leállítva.'))); return; }
       wait.remove();
       history.push({ q: q || '', a: res.text });
       const out = h('div.ai-ans', { html: mdRender(res.text) });
@@ -558,19 +573,20 @@ function aiPanel(title, run, presets = [], actions = () => []) {
       if (res.truncated) body.append(h('div.ai-q', t('Megjegyzés: a jegyzet túl nagy volt, csak az eleje került elemzésre.')));
       out.scrollIntoView({ block: 'start' });
     } catch (e) {
-      wait.replaceWith(h('div', { style: { color: 'var(--danger)' } }, String(e)));
-    } finally { busy = false; send.disabled = false; input.focus(); }
+      wait.replaceWith(stopped ? h('div.ai-q', t('Leállítva.')) : h('div', { style: { color: 'var(--danger)' } }, String(e)));
+    } finally { busy = false; send.style.display = ''; stopBtn.style.display = 'none'; input.focus(); }
   };
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(input.value.trim()); } });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(input.value.trim()); } if (e.key === 'Escape' && busy) { e.preventDefault(); e.stopPropagation(); stop(); } });
   const panel = h('div.ai-panel',
     h('div.pane-h', h('span.spark', icon('sparkle')), title, h('span.sub', ` · ${aiModel() || aiProviderName()}`), h('span.grow'),
       h('button.icon-btn', { title: t('Szöveg másolása'), on: { click: () => navigator.clipboard.writeText(body.innerText).then(() => toast(t('Vágólapra másolva'), 'ok', 1500)) } }, icon('copy')),
-      h('button.icon-btn', { title: t('Bezárás (Esc)'), on: { click: () => panel.remove() } }, icon('close'))),
+      h('button.icon-btn', { title: t('Bezárás (Esc)'), on: { click: () => { stop(); panel.remove(); } } }, icon('close'))),
     body,
     h('div.ai-foot',
       presets.length ? h('div.ai-presets', presets.map((p) => h('button.btn.sm', { on: { click: () => ask(p) } }, p))) : null,
-      h('div.ai-askrow', input, send)));
+      h('div.ai-askrow', input, send, stopBtn)));
   document.body.append(panel);
+  panel.stopAi = stop;
   return { ask, input };
 }
 
@@ -698,7 +714,7 @@ async function aboutDlg() {
     h('div.about-feats', features.map(([ic, l]) => h('span.about-feat', icon(ic), l))),
     h('div.about-info', rows.map(([k, v]) => [h('span.k', k), h('span.v', { title: v }, v)]),
       h('span.k', t('Weboldal')), h('span.v', h('a.about-link', { title: SITE_URL, on: { click: () => invoke('open_url', { url: SITE_URL }).catch((e) => toast(String(e), 'err')) } }, SITE_URL.replace(/^https:\/\//, '')))),
-    h('div.about-foot', t('Rust + Tauri 2. A GitStar testvérprogramja (GitStar, FtpStar, DiffStar). AI: Anthropic Claude (API vagy Claude Code CLI) vagy DeepSeek.')),
+    h('div.about-foot', t('Rust + Tauri 2. A GitStar testvérprogramja (GitStar, FtpStar, DiffStar). AI: Anthropic Claude (API vagy Claude Code CLI), DeepSeek vagy helyi modell (Ollama).')),
     h('div.about-free', t('A NoteStar ingyenes, MIT-licencű. Ha hasznos neked, egy kis adománnyal támogathatod a fejlesztést. Köszönöm!')),
     h('div.about-copy', '© 2026 Zsolt Tarczali'));
   const res = await modal({ title: t('Névjegy'), body, buttons: [
@@ -748,7 +764,7 @@ async function settingsDlg(startTab) {
   const dsModelSel = sel([...dsModels.map((m) => [m, m]), ['custom', t('Egyéb…')]], dsModels.includes(dsModel) ? dsModel : 'custom');
   const dsCustom = h('input.inp', { value: dsModels.includes(dsModel) ? '' : dsModel, placeholder: 'model id', style: { display: dsModels.includes(dsModel) ? 'none' : '' } });
   dsModelSel.addEventListener('change', () => (dsCustom.style.display = dsModelSel.value === 'custom' ? '' : 'none'));
-  const providerSel = sel([['anthropic', 'Anthropic Claude (API key)'], ['claude-cli', t('Claude Code CLI (saját bejelentkezés)')], ['deepseek', 'DeepSeek']], s.ai_provider || 'anthropic');
+  const providerSel = sel([['anthropic', 'Anthropic Claude (API key)'], ['claude-cli', t('Claude Code CLI (saját bejelentkezés)')], ['deepseek', 'DeepSeek'], ['ollama', t('Ollama (helyi modell)')]], s.ai_provider || 'anthropic');
   const cliPath = h('input.inp', { value: s.claude_cli_path || '', placeholder: t('üres = megkeresi (PATH, ~/.local/bin, Homebrew, npm)'), spellcheck: 'false' });
   const cliField = h('label.field.full', h('span', t('Claude CLI útvonala')), cliPath,
     h('span.note', t('A telepített Claude Code CLI-t (claude) futtatja a saját bejelentkezéseddel, így itt nem kell API kulcs. Bejelentkezés: futtasd egyszer a „claude” parancsot egy terminálban.')));
@@ -765,23 +781,71 @@ async function settingsDlg(startTab) {
   };
   providerSel.addEventListener('change', syncProvider);
   syncProvider();
+  // ── Ollama (local model) ──
+  const olUrl = h('input.inp', { value: s.ollama_url || '', placeholder: 'http://localhost:11434', spellcheck: 'false' });
+  const olSaved = s.ollama_model || '';
+  const olModelSel = h('select.inp', h('option', { value: 'custom' }, t('Egyéb…')));
+  const olCustom = h('input.inp', { value: olSaved, placeholder: 'qwen3:30b-a3b', spellcheck: 'false' });
+  olModelSel.value = 'custom';
+  olModelSel.addEventListener('change', () => (olCustom.style.display = olModelSel.value === 'custom' ? '' : 'none'));
+  const olModel = () => (olModelSel.value === 'custom' ? olCustom.value.trim() : olModelSel.value);
+  const olCtxs = [[8192, '8K'], [16384, '16K'], [32768, '32K'], [65536, '64K'], [131072, '128K']];
+  const olCtxVal = String(s.ollama_ctx || 32768);
+  const olCtx = sel([...olCtxs.map(([v, l]) => [String(v), l + ' token']), ...(olCtxs.some(([v]) => String(v) === olCtxVal) ? [] : [[olCtxVal, olCtxVal + ' token']])], olCtxVal);
+  const olInfo = h('span.note', '');
+  let olLoaded = false;
+  const olLoad = async () => {
+    olLoaded = true;
+    const want = olModel() || olSaved;
+    olInfo.className = 'note';
+    olInfo.textContent = t('Modellek lekérdezése…');
+    try {
+      const list = await invoke('ollama_models', { url: olUrl.value.trim() });
+      olModelSel.replaceChildren(...list.map((m) => h('option', { value: m }, m)), h('option', { value: 'custom' }, t('Egyéb…')));
+      olModelSel.value = list.includes(want) ? want : (!want && list.length ? list[0] : 'custom');
+      if (olModelSel.value === 'custom') olCustom.value = want;
+      olCustom.style.display = olModelSel.value === 'custom' ? '' : 'none';
+      olInfo.textContent = list.length ? t('{0} telepített modell.', list.length) : t('Nincs telepített modell. Telepítés terminálból, pl.: ollama pull qwen3');
+      olInfo.className = 'note' + (list.length ? ' ok' : ' err');
+    } catch (e) {
+      olInfo.textContent = '✗ ' + e;
+      olInfo.className = 'note err';
+    }
+  };
+  const olRefresh = h('button.btn', { type: 'button', on: { click: (e) => { e.preventDefault(); olLoad(); } } }, t('Frissítés'));
+  olUrl.addEventListener('change', olLoad);
+  const olBox = h('div.settings-sub.full',
+    h('label.field.full', h('span', t('Ollama szerver')), olUrl,
+      h('span.note', t('Az Ollama ezen a gépen (vagy a helyi hálózaton) futtatja a modellt: nem kell API kulcs, nincs költség, és a szöveg nem hagyja el a gépet. Letöltés: ollama.com'))),
+    h('label.field', h('span', t('Modell')), h('div', { style: { display: 'flex', gap: '6px' } }, olModelSel, olRefresh), olCustom, olInfo),
+    h('label.field', h('span', t('Kontextus ablak')), olCtx,
+      h('span.note', t('Ennyi szöveget lát egyszerre a modell. Nagyobb = hosszabb diff / dokumentum, de több memória és lassabb.'))));
+  const syncOllama = () => {
+    const ol = providerSel.value === 'ollama';
+    olBox.style.display = ol ? '' : 'none';
+    if (ol) { claudeBox.style.display = 'none'; dsBox.style.display = 'none'; if (!olLoaded) olLoad(); }
+  };
+  providerSel.addEventListener('change', syncOllama);
+  syncOllama();
+  // ai_test arguments when Ollama is chosen (the server address goes as apiKey)
+  const olTestArgs = () => (providerSel.value === 'ollama' ? { provider: 'ollama', apiKey: olUrl.value.trim(), model: olModel() } : null);
   const aiTestOut = h('span.note', '');
   const aiTestBtn = h('button.btn', { on: { click: async () => {
     const ds = providerSel.value === 'deepseek', cli = providerSel.value === 'claude-cli';
     const apiKey = (ds ? dsKey.value : cli ? cliPath.value : key.value).trim();
     const model = ds ? (dsModelSel.value === 'custom' ? dsCustom.value.trim() || 'deepseek-flash' : dsModelSel.value)
       : (modelSel.value === 'custom' ? customModel.value.trim() || 'claude-opus-5-5' : modelSel.value);
-    if (!apiKey && !cli) { aiTestOut.className = 'note err'; aiTestOut.textContent = '✗ ' + t('Nincs megadva API kulcs.'); return; }
+    if (!apiKey && !cli && !olTestArgs()) { aiTestOut.className = 'note err'; aiTestOut.textContent = '✗ ' + t('Nincs megadva API kulcs.'); return; }
     aiTestBtn.disabled = true;
     aiTestOut.className = 'note';
     aiTestOut.textContent = t('Tesztelés…');
-    try { aiTestOut.textContent = '✓ ' + (await invoke('ai_test', { provider: providerSel.value, apiKey, model })); aiTestOut.className = 'note ok'; }
+    try { aiTestOut.textContent = '✓ ' + (await invoke('ai_test', olTestArgs() || { provider: providerSel.value, apiKey, model })); aiTestOut.className = 'note ok'; }
     catch (e) { aiTestOut.textContent = '✗ ' + e; aiTestOut.className = 'note err'; }
     finally { aiTestBtn.disabled = false; }
   } } }, t('Teszt'));
   const aiBox = h('div.settings-grid.full.ai-box',
     h('label.field.full', h('span', t('AI szolgáltató')), h('div', { style: { display: 'flex', gap: '6px' } }, providerSel, aiTestBtn), aiTestOut),
-    claudeBox, dsBox,
+    claudeBox, dsBox, olBox,
     fld('ai_language', t('AI válaszok nyelve'), sel([['hu', t('Magyar')], ['en', 'English']], s.ai_language)),
     h('div.note.full', t('Az AI csak akkor kap adatot, ha te kéred: az aktuális jegyzet szövegét (ütközésnél a két változatot) küldi el a választott szolgáltatónak. Összefoglal, helyesírást javít, átír, fordít, teendőket gyűjt, és szinkron-ütközéseket fésül össze.')));
   const syncAi = () => aiBox.classList.toggle('off', !aiEnabled.checked);
@@ -872,6 +936,9 @@ async function settingsDlg(startTab) {
     claude_cli_path: cliPath.value.trim(),
     deepseek_api_key: dsKey.value.trim(),
     deepseek_model: dsModelSel.value === 'custom' ? dsCustom.value.trim() || 'deepseek-flash' : dsModelSel.value,
+    ollama_url: olUrl.value.trim(),
+    ollama_model: olModel(),
+    ollama_ctx: +olCtx.value || 32768,
     ai_model: modelSel.value === 'custom' ? customModel.value.trim() || 'claude-opus-5-5' : modelSel.value,
     ai_language: els.ai_language.value,
     update_check: updCheck.checked,
@@ -879,7 +946,7 @@ async function settingsDlg(startTab) {
   applyZoom();
   try { await invoke('update_server_check', { url: updServer.value }); S.settings.update_server = updServer.value.trim(); }
   catch (e) { toast(String(e), 'err'); }
-  if (!aiOn()) document.querySelector('.ai-panel')?.remove();
+  if (!aiOn()) closeAiPanel();
   // another notes folder: the open notes belong to the old one
   const newDir = await (async () => { await saveSettings(); return invoke('notes_dir').catch(() => oldDir); })();
   if (newDir !== oldDir) {
@@ -1100,7 +1167,7 @@ async function boot() {
     else if (mod && key === 'w') { e.preventDefault(); if (S.active >= 0) askCloseTab(S.active); }
     else if (mod && e.key === 'Tab' && S.tabs.length > 1) { e.preventDefault(); switchTab((S.active + (e.shiftKey ? S.tabs.length - 1 : 1)) % S.tabs.length); }
     else if (mod && key === ',') { e.preventDefault(); settingsDlg(); }
-    else if (e.key === 'Escape') { const ai = document.querySelector('.ai-panel'); if (ai) ai.remove(); else if (v?.findBar) v.closeFind(); }
+    else if (e.key === 'Escape') { const ai = document.querySelector('.ai-panel'); if (ai) closeAiPanel(); else if (v?.findBar) v.closeFind(); }
   });
   let wheelSum = 0, wheelLast = 0, wheelAt = 0;
   addEventListener('wheel', (e) => {
