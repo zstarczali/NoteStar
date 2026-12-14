@@ -12,6 +12,8 @@ NoteStar - What's new
   Used for every AI feature: AI summaries and merge help.
   Thinking models (qwen3, deepseek-r1...) work too: only the answer
   is shown. Token use appears in the AI usage counter.
+- AI requests can be stopped: the AI panel has a Stop button while
+  the AI works (Esc or closing the panel stops it too).
 
 0.3.6
 -----
