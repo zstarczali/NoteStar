@@ -1,8 +1,11 @@
 //! AI features through the Claude Messages API (raw HTTP, API key auth),
-//! DeepSeek, or the local Claude Code CLI.
+//! DeepSeek, the local Claude Code CLI, or a local model through Ollama.
 
 use crate::settings::tr;
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::LazyLock;
+use tokio::sync::Notify;
 
 const API_URL: &str = "https://api.anthropic.com/v1/messages";
 const API_VERSION: &str = "2026-10-21";
@@ -18,7 +21,7 @@ const DEEPSEEK_URL: &str = "https://api.deepseek.com/chat/completions";
 pub const DEEPSEEK_MAX_DIFF_CHARS: usize = 300_000;
 
 pub struct AiRequest<'a> {
-    /// "anthropic" | "deepseek" | "claude-cli"
+    /// "anthropic" | "deepseek" | "claude-cli" | "ollama"
     pub provider: &'a str,
     /// API key; for "claude-cli" the CLI path from Settings (empty = find it)
     pub api_key: &'a str,
@@ -39,14 +42,58 @@ fn supports_fallback(model: &str) -> bool {
     matches!(model, "claude-opus-5-5" | "claude-opus-5" | "claude-fable-5-1" | "claude-sonnet-5-5")
 }
 
+/// Raised by `cancel`: every request started before it gives up.
+static CANCEL_GEN: AtomicU64 = AtomicU64::new(0);
+static CANCEL: LazyLock<Notify> = LazyLock::new(Notify::new);
+
+/// The current cancel generation; a request that started under an older one was stopped.
+pub fn cancel_gen() -> u64 {
+    CANCEL_GEN.load(Ordering::SeqCst)
+}
+
+/// Stops the running AI requests (the Stop button): the HTTP request is
+/// dropped (Ollama then stops generating), the Claude CLI process is killed.
+pub fn cancel() {
+    CANCEL_GEN.fetch_add(1, Ordering::SeqCst);
+    CANCEL.notify_waiters();
+}
+
+pub fn cancelled_msg() -> String {
+    tr("Leállítva.", "Stopped.")
+}
+
+/// Runs `f` until it ends or `cancel` is called; `gen` is `cancel_gen()` taken before `f` was made.
+async fn cancellable<T>(gen: u64, f: impl std::future::Future<Output = Result<T, String>>) -> Result<T, String> {
+    let stopped = CANCEL.notified();
+    tokio::pin!(stopped);
+    stopped.as_mut().enable();
+    if cancel_gen() != gen {
+        return Err(cancelled_msg());
+    }
+    tokio::select! {
+        r = f => r,
+        _ = stopped => Err(cancelled_msg()),
+    }
+}
+
+/// One AI request; `cancel` stops it.
 pub async fn complete(req: AiRequest<'_>) -> Result<String, String> {
+    let gen = cancel_gen();
+    cancellable(gen, complete_inner(req, gen)).await
+}
+
+async fn complete_inner(req: AiRequest<'_>, gen: u64) -> Result<String, String> {
+    if req.provider == "ollama" {
+        // api_key carries the server address (Settings::ai_key)
+        return crate::ollama::complete(req.api_key, req.model, &req.system, &req.user).await;
+    }
     if req.provider == "deepseek" {
         return complete_deepseek(req).await;
     }
     if req.provider == "claude-cli" {
         let (path, model, system, user) = (req.api_key.to_string(), req.model.to_string(), req.system, req.user);
         let effort = supports_effort(&model).then(|| req.effort.to_string());
-        return tauri::async_runtime::spawn_blocking(move || crate::claude_cli::complete(&path, &model, effort.as_deref(), &system, &user))
+        return tauri::async_runtime::spawn_blocking(move || crate::claude_cli::complete(&path, &model, effort.as_deref(), &system, &user, gen))
             .await
             .map_err(|e| e.to_string())?;
     }
@@ -171,7 +218,11 @@ async fn complete_deepseek(req: AiRequest<'_>) -> Result<String, String> {
 }
 
 pub fn cut_diff(diff: &str, provider: &str) -> (String, bool) {
-    let max = if provider == "deepseek" { DEEPSEEK_MAX_DIFF_CHARS } else { MAX_DIFF_CHARS };
+    let max = match provider {
+        "deepseek" => DEEPSEEK_MAX_DIFF_CHARS,
+        "ollama" => crate::ollama::max_input_chars(),
+        _ => MAX_DIFF_CHARS,
+    };
     if diff.len() <= max {
         return (diff.to_string(), false);
     }

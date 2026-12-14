@@ -32,7 +32,7 @@
 
 NoteStar keeps plain text / Markdown notes in sync between your computers through **OneDrive, Dropbox, WebDAV or any synced folder**, with a **Tauri 2 and Rust** backend. It is the sibling of [GitStar](https://github.com/zstarczali/GitStar), [FtpStar](https://github.com/zstarczali/FtpStar) and [DiffStar](https://github.com/zstarczali/DiffStar) and shares their themes, dialogs and AI setup.
 
-Current version **0.3.6**. See [What's new](whatsnew.txt) for the release history.
+Current version **0.3.7**. See [What's new](whatsnew.txt) for the release history.
 
 ## Features
 
@@ -86,7 +86,7 @@ Tokens, passwords and API keys are stored unencrypted in `settings.json` in the 
 
 ## AI setup
 
-Turn on **Settings → AI → Turn on the AI features**, then choose **Anthropic Claude (API key)**, **Claude Code CLI (your own login)** or **DeepSeek** — the same options as in GitStar. When off, NoteStar contacts no AI provider and shows no AI buttons.
+Turn on **Settings → AI → Turn on the AI features**, then choose **Anthropic Claude (API key)**, **Claude Code CLI (your own login)**, **DeepSeek** or **Ollama (local model)** — the same options as in GitStar. When off, NoteStar contacts no AI provider and shows no AI buttons.
 
 ## Keyboard shortcuts
 

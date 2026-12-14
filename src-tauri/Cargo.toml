@@ -1,6 +1,6 @@
 [package]
 name = "notestar"
-version = "0.3.6"
+version = "0.3.7"
 description = "NoteStar - plain notes kept in sync with OneDrive, Dropbox, WebDAV or any synced folder"
 edition = "2021"
 license = "MIT"
@@ -20,6 +20,7 @@ tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json"] }
+tokio = { version = "1", features = ["sync", "macros"] }
 base64 = "0.22"
 arboard = { version = "3", default-features = false }
 sha2 = "0.10"
