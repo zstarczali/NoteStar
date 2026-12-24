@@ -1,7 +1,7 @@
 NoteStar Installation Guide
 ===========================
 
-Version 0.3.7
+Version 0.3.8
 -------------
 Full Markdown with a formatting toolbar and a cheat sheet, and pictures:
 paste, drop or insert them, resize them in the preview, and find them in
@@ -9,10 +9,10 @@ the notes tree. They are kept in an "attachments" folder next to the
 note and synced along with the notes. See whatsnew.txt for the release
 history.
 
-The main-window Donate button appears after 10 minutes of foreground
-use. The timer pauses while the window is unfocused or hidden and
-resets each time NoteStar starts. You can also donate from the About
-dialog at any time.
+The main-window "Buy me a coffee" button appears after 10 minutes of
+foreground use. The timer pauses while the window is unfocused or hidden
+and resets each time NoteStar starts. The button is also available in the
+About dialog at any time.
 
 Download
 --------

@@ -44,7 +44,7 @@ export const EN = {
   'Szerkesztés / előnézet váltás (Ctrl+E)': 'Toggle edit / preview (Ctrl+E)',
   'AI asszisztens a jegyzethez (Ctrl+Shift+A)': 'AI assistant for the note (Ctrl+Shift+A)',
   'Váltás sötét és világos téma között (a többi téma a Beállításokban)': 'Switch between the dark and light themes (the other themes are in Settings)',
-  'Adomány': 'Donate',
+  'Vegyél nekem egy kávét': 'Buy me a coffee',
   'A NoteStar ingyenes. Ha hasznos neked, egy kis adománnyal támogathatod a fejlesztést.': 'NoteStar is free. If you find it useful, a small donation supports its development.',
   'Beállítások': 'Settings',
   'Névjegy': 'About',
