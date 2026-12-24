@@ -1,6 +1,11 @@
 NoteStar - What's new
 =====================
 
+0.3.8
+-----
+- The Donate button in the toolbar and the About dialog is now called
+  "Buy me a coffee" and has a coffee cup icon in the toolbar.
+
 0.3.7
 -----
 - Local AI with Ollama: Settings -> AI -> AI provider -> "Ollama
