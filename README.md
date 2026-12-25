@@ -25,14 +25,14 @@
   <a href="https://github.com/zstarczali/NoteStar#readme"><img src="https://img.shields.io/badge/English-ddd" alt="English"></a>
   <a href="https://github.com/zstarczali/NoteStar#readme"><img src="https://img.shields.io/badge/Magyar-ddd" alt="Magyar"></a>
   <a href="https://github.com/zstarczali/GitStar"><img src="https://img.shields.io/badge/sibling-GitStar-8a2be2" alt="GitStar"></a>
-  <a href="https://github.com/zstarczali/FtpStar"><img src="https://img.shields.io/badge/sibling-FtpStar-8a2be2" alt="FtpStar"></a>
+  <a href="https://github.com/zstarczali/FtpStar"><img src="https://img.shields.io/badge/sibling-FileStar-8a2be2" alt="FileStar"></a>
   <a href="https://github.com/zstarczali/DiffStar"><img src="https://img.shields.io/badge/sibling-DiffStar-8a2be2" alt="DiffStar"></a>
 </p>
 <!-- badges:end -->
 
-NoteStar keeps plain text / Markdown notes in sync between your computers through **OneDrive, Dropbox, WebDAV or any synced folder**, with a **Tauri 2 and Rust** backend. It is the sibling of [GitStar](https://github.com/zstarczali/GitStar), [FtpStar](https://github.com/zstarczali/FtpStar) and [DiffStar](https://github.com/zstarczali/DiffStar) and shares their themes, dialogs and AI setup.
+NoteStar keeps plain text / Markdown notes in sync between your computers through **OneDrive, Dropbox, WebDAV or any synced folder**, with a **Tauri 2 and Rust** backend. It is the sibling of [GitStar](https://github.com/zstarczali/GitStar), [FileStar](https://github.com/zstarczali/FtpStar) and [DiffStar](https://github.com/zstarczali/DiffStar) and shares their themes, dialogs and AI setup.
 
-Current version **0.3.8**. See [What's new](whatsnew.txt) for the release history.
+Current version **0.3.9**. See [What's new](whatsnew.txt) for the release history.
 
 ## Features
 

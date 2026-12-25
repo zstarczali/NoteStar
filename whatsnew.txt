@@ -1,6 +1,11 @@
 NoteStar - What's new
 =====================
 
+0.3.9
+-----
+- The sibling program FtpStar is now called FileStar: the About dialog
+  and the documentation use the new name.
+
 0.3.8
 -----
 - The Donate button in the toolbar and the About dialog is now called
