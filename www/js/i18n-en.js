@@ -240,6 +240,7 @@ export const EN = {
   'AI összefésülés': 'AI merge',
   'Másolat törlése': 'Delete the copy',
   '(üres jegyzet)': '(empty note)',
+  '{0} szó': '{0} words',
   '{0} szó · {1} karakter · {2} sor': '{0} words · {1} characters · {2} lines',
   'Csak olvasható': 'Read-only',
   'Mentés…': 'Saving…',

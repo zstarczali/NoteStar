@@ -1109,7 +1109,8 @@ export class NoteView {
   status() {
     const st = textStats(this.text);
     return [
-      h('span', t('{0} szó · {1} karakter · {2} sor', st.words, st.chars, st.lines)),
+      // a phone has room for the words only
+      h('span', isMobile && innerWidth <= 720 ? t('{0} szó', st.words) : t('{0} szó · {1} karakter · {2} sor', st.words, st.chars, st.lines)),
       h('span.save-st' + (this.isDirty() ? '.dirty' : ''), this.lossy ? t('Csak olvasható') : this.saving ? t('Mentés…') : this.isDirty() ? t('Nem mentett') : t('Mentve')),
     ];
   }
