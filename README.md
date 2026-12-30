@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-2-24C8D8?logo=tauri&logoColor=white" alt="Tauri 2"></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-backend-B7410E?logo=rust&logoColor=white" alt="Rust"></a>
-  <a href="https://www.c64va.pro/notestar.html"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-555" alt="Platforms"></a>
+  <a href="https://www.c64va.pro/notestar.html"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-555" alt="Platforms"></a>
   <a href="https://github.com/zstarczali/NoteStar/commits/main"><img src="https://img.shields.io/github/last-commit/zstarczali/NoteStar/main" alt="Last commit"></a>
   <a href="https://github.com/zstarczali/NoteStar/graphs/commit-activity"><img src="https://img.shields.io/github/commit-activity/m/zstarczali/NoteStar" alt="Commit activity"></a>
   <a href="https://github.com/zstarczali/NoteStar/issues"><img src="https://img.shields.io/github/issues/zstarczali/NoteStar" alt="Issues"></a>
@@ -32,7 +32,7 @@
 
 NoteStar keeps plain text / Markdown notes in sync between your computers through **OneDrive, Dropbox, WebDAV or any synced folder**, with a **Tauri 2 and Rust** backend. It is the sibling of [GitStar](https://github.com/zstarczali/GitStar), [FileStar](https://github.com/zstarczali/FtpStar) and [DiffStar](https://github.com/zstarczali/DiffStar) and shares their themes, dialogs and AI setup.
 
-Current version **0.3.9**. See [What's new](whatsnew.txt) for the release history.
+Current version **0.3.10**. See [What's new](whatsnew.txt) for the release history.
 
 ## Features
 
@@ -83,7 +83,7 @@ On Android the notes are in the app's own storage (removed with the app), so set
 
 ### Building installers with GitHub Actions
 
-The `.github/workflows/build.yml` workflow runs **only when manually triggered** (**Actions → Build installers → Run workflow**). It builds Windows x64 / ARM64 (NSIS), macOS ARM64 / x64 (`.dmg`) and Linux x64 (`.deb`, `.rpm`, `.AppImage`) installers. **Actions → Publish** uploads them, plus `readme.txt`, `whatsnew.txt` and `LICENSE`, to `/www/downloads/NoteStar/` over FTPS; it needs the **FTP_PASSWORD** Actions secret.
+The `.github/workflows/build.yml` workflow runs **only when manually triggered** (**Actions → Build installers → Run workflow**). It builds Windows x64 / ARM64 (NSIS), macOS ARM64 / x64 (`.dmg`) and Linux x64 (`.deb`, `.rpm`, `.AppImage`) installers, and the Android APK. The APK needs the **ANDROID_KEYSTORE_BASE64** (the keystore file in base64) and **ANDROID_KEYSTORE_PASSWORD** Actions secrets; the key alias is `notestar`. **Actions → Publish** uploads them, plus `readme.txt`, `whatsnew.txt` and `LICENSE`, to `/www/downloads/NoteStar/` over FTPS; it needs the **FTP_PASSWORD** Actions secret.
 
 ## Sync setup
 

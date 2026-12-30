@@ -8,7 +8,7 @@ import ssl
 import sys
 import urllib.request
 
-INSTALLERS = {'.exe', '.msi', '.dmg', '.deb', '.rpm', '.appimage'}
+INSTALLERS = {'.exe', '.msi', '.dmg', '.deb', '.rpm', '.appimage', '.apk'}
 DOCUMENTS = {'readme.txt', 'whatsnew.txt', 'LICENSE'}
 
 
@@ -65,7 +65,7 @@ def safe_error(error):
 
 
 def remove_previous_installers(ftp, files, directory):
-    pattern = re.compile(r'^NoteStar[_-](\d+)\.(\d+)\.(\d+)[_-].*\.(?:exe|msi|dmg|deb|rpm|appimage)$', re.IGNORECASE)
+    pattern = re.compile(r'^NoteStar[_-](\d+)\.(\d+)\.(\d+)[_-].*\.(?:exe|msi|dmg|deb|rpm|appimage|apk)$', re.IGNORECASE)
     def version(name):
         match = pattern.fullmatch(name)
         return tuple(map(int, match.groups())) if match else None

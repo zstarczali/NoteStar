@@ -1,8 +1,10 @@
 NoteStar Installation Guide
 ===========================
 
-Version 0.3.9
--------------
+Version 0.3.10
+--------------
+NoteStar is now available for Android phones and tablets too.
+
 Full Markdown with a formatting toolbar and a cheat sheet, and pictures:
 paste, drop or insert them, resize them in the preview, and find them in
 the notes tree. They are kept in an "attachments" folder next to the
@@ -80,6 +82,19 @@ AppImage
   If you get a FUSE error, install your distribution's FUSE 2
   compatibility package (libfuse2 on Ubuntu 22.04 or libfuse2t64 on
   Ubuntu 24.04).
+
+Android 7 or later
+------------------
+1. Download the .apk on the phone (artifact: NoteStar-android) and open
+   it. The same file is for 64-bit and 32-bit ARM devices.
+2. Android asks to allow installing apps from the browser or the file
+   manager: allow it, then go back and choose Install.
+3. A new version is installed over the old one the same way; the notes
+   and the settings stay. There is no self-update on Android.
+
+The notes are in the app's own storage and are removed together with the
+app, so set up OneDrive, Dropbox or WebDAV sync. Sync runs while
+NoteStar is open.
 
 Where the notes and settings are
 --------------------------------

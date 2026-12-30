@@ -1,6 +1,13 @@
 NoteStar - What's new
 =====================
 
+0.3.10
+------
+- NoteStar for Android (7 or later): the notes tree, the editor, the
+  preview, pictures, search, AI and OneDrive / Dropbox / WebDAV sync on
+  phones and tablets. Install the .apk from the NoteStar page.
+- OneDrive sign-in keeps waiting when the network drops for a moment.
+
 0.3.9
 -----
 - The sibling program FtpStar is now called FileStar: the About dialog
