@@ -27,11 +27,20 @@ const open = (url) => invoke('open_url', { url }).catch((e) => toast(String(e), 
 
 // ───────────────────────── target dialog ─────────────────────────
 
+// A OneDrive sign-in in progress. Android may end NoteStar while the browser is in front:
+// opening the target again goes on with the same code.
+const PENDING = 'ns.onedriveSignIn';
+const savePending = (p) => { if (!isMobile) return; if (p) localStorage.setItem(PENDING, JSON.stringify(p)); else localStorage.removeItem(PENDING); };
+function loadPending() {
+  try { const p = JSON.parse(localStorage.getItem(PENDING)); return isMobile && p?.until > Date.now() ? p : null; } catch { return null; }
+}
+
 /** Edits a copy of `orig` (or a new target). Resolves to the edited target or null. */
 export async function targetDlg(orig) {
   const tg = { kind: isMobile ? 'onedrive' : 'folder', enabled: true, name: '', path: '', client_id: '', refresh_token: '', account: '', url: '', user: '', password: '', ...(orig || {}) };
   if (!tg.id) tg.id = newTargetId();
   let alive = true;
+  let signRun = 0;
   const cloud = await invoke('detect_cloud_folders').catch(() => []);
 
   const kindSel = h('select.inp', kindsHere().map(([k, v]) => h('option', { value: k }, v.label())));
@@ -55,27 +64,47 @@ export async function targetDlg(orig) {
     if (!tg.client_id) { toast(t('Előbb add meg az App ID-t.'), 'err'); return; }
     let dc;
     try { dc = await invoke('onedrive_device_start', { clientId: tg.client_id }); } catch (e) { toast(String(e), 'err'); return; }
-    navigator.clipboard.writeText(dc.user_code).catch(() => {});
-    open(dc.verification_uri);
+    const p = { dc, client: tg.client_id, until: Date.now() + dc.expires_in * 1000 };
+    savePending(p);
+    if (!isMobile) {
+      navigator.clipboard.writeText(dc.user_code).catch(() => {});
+      open(dc.verification_uri);
+    }
+    await onedriveWait(box, p);
+  };
+
+  /** Shows the code and waits until the user has signed in with it in the browser. */
+  const onedriveWait = async (box, p) => {
+    const { dc } = p;
+    const run = ++signRun; // a newer sign-in ends this one
+    const copy = () => navigator.clipboard.writeText(dc.user_code).then(() => toast(t('Vágólapra másolva'), 'ok', 1500)).catch(() => {});
     const status = h('span.dim', t('Várakozás a bejelentkezésre…'));
     box.replaceChildren(h('div.tg-code',
-      h('div', t('Nyisd meg: {0} és írd be ezt a kódot (a vágólapon van):', dc.verification_uri)),
+      h('div', isMobile ? t('Másold ki a kódot, írd be a megnyíló oldalon ({0}), jelentkezz be, majd gyere vissza ide:', dc.verification_uri)
+        : t('Nyisd meg: {0} és írd be ezt a kódot (a vágólapon van):', dc.verification_uri)),
       h('div.code-big', dc.user_code),
-      h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } },
-        h('button.btn.sm', { type: 'button', on: { click: () => open(dc.verification_uri) } }, icon('globe'), t('Megnyitás újra')),
-        h('button.btn.sm', { type: 'button', on: { click: () => navigator.clipboard.writeText(dc.user_code) } }, icon('copy'), t('Kód másolása')),
+      h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' } },
+        // on a phone the browser covers the code: it opens only when asked, with the code copied
+        isMobile ? h('button.btn.primary.sm', { type: 'button', on: { click: async () => { await copy(); open(dc.verification_uri); } } }, icon('globe'), t('Kód másolása és megnyitás'))
+          : h('button.btn.sm', { type: 'button', on: { click: () => open(dc.verification_uri) } }, icon('globe'), t('Megnyitás újra')),
+        h('button.btn.sm', { type: 'button', on: { click: copy } }, icon('copy'), t('Kód másolása')),
         icon('refresh', 'spin'), status)));
-    const until = Date.now() + dc.expires_in * 1000;
-    let wait = Math.max(2, dc.interval) * 1000;
-    while (alive && Date.now() < until) {
+    const on = () => alive && run === signRun;
+    const wait = Math.max(2, dc.interval) * 1000;
+    while (on() && Date.now() < p.until) {
       await new Promise((r) => setTimeout(r, wait));
-      if (!alive) return;
+      // behind the browser there is no network on a phone: ask when NoteStar is in front again
+      while (isMobile && document.hidden && on()) await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true }));
+      if (!on()) return;
       try {
-        const r = await invoke('onedrive_device_poll', { clientId: tg.client_id, deviceCode: dc.device_code });
-        if (r.status === 'ok') { tg.refresh_token = r.refresh_token; tg.account = r.account; toast(t('Bejelentkezve: {0}', r.account), 'ok'); draw(); return; }
-      } catch (e) { toast(String(e), 'err'); draw(); return; }
+        const r = await invoke('onedrive_device_poll', { clientId: p.client, deviceCode: dc.device_code });
+        if (r.status !== 'ok') continue;
+        savePending(null);
+        if (!on()) return;
+        tg.refresh_token = r.refresh_token; tg.account = r.account; toast(t('Bejelentkezve: {0}', r.account), 'ok'); draw(); return;
+      } catch (e) { savePending(null); if (on()) { toast(String(e), 'err'); draw(); } return; }
     }
-    if (alive) { toast(t('A kód lejárt, kezdd újra a bejelentkezést.'), 'err'); draw(); }
+    if (on()) { savePending(null); toast(t('A kód lejárt, kezdd újra a bejelentkezést.'), 'err'); draw(); }
   };
 
   const dropboxSignIn = async (box) => {
@@ -157,7 +186,10 @@ export async function targetDlg(orig) {
 
   kindSel.addEventListener('change', () => { tg.kind = kindSel.value; if (!tg.path && tg.kind !== 'folder') tg.path = tg.kind === 'webdav' ? 'NoteStar' : '/NoteStar'; draw(); });
   if (!tg.path && tg.kind !== 'folder') tg.path = '/NoteStar';
+  const pend = loadPending();
+  if (pend && !orig) tg.client_id = pend.client;
   draw();
+  if (pend && tg.kind === 'onedrive' && !tg.refresh_token && tg.client_id === pend.client) onedriveWait(fields.querySelector('.tg-signbox'), pend);
 
   const body = h('div.tg-dlg',
     h('label.field.full', h('span', t('Típus')), kindSel),

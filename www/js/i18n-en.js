@@ -437,6 +437,8 @@ export const EN = {
   'Az Ollama ezen a gépen (vagy a helyi hálózaton) futtatja a modellt: nem kell API kulcs, nincs költség, és a szöveg nem hagyja el a gépet. Letöltés: ollama.com': 'Ollama runs the model on this computer (or on the local network): no API key, no cost, and the text never leaves the machine. Download: ollama.com',
   'Kontextus ablak': 'Context window',
   'Ennyi szöveget lát egyszerre a modell. Nagyobb = hosszabb diff / dokumentum, de több memória és lassabb.': 'How much text the model sees at once. Larger = longer diffs / documents, but more memory and slower.',
+  'Kód másolása és megnyitás': 'Copy the code and open',
+  'Másold ki a kódot, írd be a megnyíló oldalon ({0}), jelentkezz be, majd gyere vissza ide:': 'Copy the code, enter it on the page that opens ({0}), sign in, then come back here:',
   'Továbbiak': 'More',
   'Keresés a jegyzetben': 'Find in note',
   'Leállítva.': 'Stopped.',
