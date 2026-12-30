@@ -1,6 +1,6 @@
 // NoteStar – sync targets (settings UI, sign-in flows) and running the sync.
 
-import { invoke, h, icon, toast, modal, confirmDlg, relTime } from './util.js';
+import { invoke, h, icon, toast, modal, confirmDlg, relTime, isMobile } from './util.js';
 import { t } from './i18n.js';
 
 export const KINDS = {
@@ -9,6 +9,9 @@ export const KINDS = {
   dropbox: { icon: 'dropbox', name: () => 'Dropbox', label: () => t('Dropbox – API, saját App key-jel') },
   webdav: { icon: 'server', name: () => 'WebDAV', label: () => t('WebDAV – Nextcloud, ownCloud, Synology, …') },
 };
+
+/** A phone cannot sync into a folder of another app. */
+const kindsHere = () => Object.entries(KINDS).filter(([k]) => !isMobile || k !== 'folder');
 
 export const newTargetId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -26,12 +29,12 @@ const open = (url) => invoke('open_url', { url }).catch((e) => toast(String(e), 
 
 /** Edits a copy of `orig` (or a new target). Resolves to the edited target or null. */
 export async function targetDlg(orig) {
-  const tg = { kind: 'folder', enabled: true, name: '', path: '', client_id: '', refresh_token: '', account: '', url: '', user: '', password: '', ...(orig || {}) };
+  const tg = { kind: isMobile ? 'onedrive' : 'folder', enabled: true, name: '', path: '', client_id: '', refresh_token: '', account: '', url: '', user: '', password: '', ...(orig || {}) };
   if (!tg.id) tg.id = newTargetId();
   let alive = true;
   const cloud = await invoke('detect_cloud_folders').catch(() => []);
 
-  const kindSel = h('select.inp', Object.entries(KINDS).map(([k, v]) => h('option', { value: k }, v.label())));
+  const kindSel = h('select.inp', kindsHere().map(([k, v]) => h('option', { value: k }, v.label())));
   kindSel.value = tg.kind;
   const name = h('input.inp', { value: tg.name, placeholder: t('pl. OneDrive jegyzetek'), spellcheck: 'false' });
   const fields = h('div.tg-fields');

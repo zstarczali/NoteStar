@@ -316,7 +316,52 @@ pub fn delete(root: &Path, rel: &str) -> Result<(), String> {
     if p == root {
         return Err(tr("A jegyzetmappa nem törölhető.", "The notes folder cannot be deleted."));
     }
-    trash::delete(&p).map_err(|e| format!("{rel}: {e}"))
+    to_trash(&p).map_err(|e| format!("{rel}: {e}"))
+}
+
+#[cfg(desktop)]
+pub fn to_trash(p: &Path) -> Result<(), String> {
+    trash::delete(p).map_err(|e| e.to_string())
+}
+
+/// Phones have no system recycle bin for files: deleted notes go to a "NoteStar Trash"
+/// folder next to the notes folder and are really removed after 30 days.
+#[cfg(any(mobile, test))]
+fn move_to_trash_dir(p: &Path, trash: &Path) -> Result<(), String> {
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    const KEEP: Duration = Duration::from_secs(30 * 24 * 3600);
+    std::fs::create_dir_all(trash).map_err(|e| e.to_string())?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    // the name starts with the time of the deletion (the mtime is that of the last edit)
+    for e in std::fs::read_dir(trash).map_err(|e| e.to_string())?.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some(ms) = name.split('-').next().and_then(|t| t.parse::<u64>().ok()) else { continue };
+        if now.saturating_sub(Duration::from_millis(ms)) > KEEP {
+            let path = e.path();
+            let _ = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        }
+    }
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut ms = now.as_millis() as u64;
+    let mut to = trash.join(format!("{ms}-{name}"));
+    while to.exists() {
+        ms += 1;
+        to = trash.join(format!("{ms}-{name}"));
+    }
+    std::fs::rename(p, &to).map_err(|e| e.to_string())
+}
+
+#[cfg(mobile)]
+static TRASH_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+#[cfg(mobile)]
+pub fn set_trash_dir(dir: PathBuf) {
+    let _ = TRASH_DIR.set(dir);
+}
+
+#[cfg(mobile)]
+pub fn to_trash(p: &Path) -> Result<(), String> {
+    move_to_trash_dir(p, TRASH_DIR.get().ok_or("no trash folder")?)
 }
 
 #[derive(Serialize)]
@@ -458,6 +503,22 @@ pub fn import_note(root: &Path, dir: &str, name: &str, data: &[u8], exts: &[Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mobile_trash_keeps_and_expires() {
+        let base = std::env::temp_dir().join(format!("notestar-trash-{}", std::process::id()));
+        let trash = base.join("trash");
+        std::fs::create_dir_all(&trash).unwrap();
+        std::fs::write(trash.join("1000-old.md"), "old").unwrap();
+        for text in ["one", "two"] {
+            std::fs::write(base.join("a.md"), text).unwrap();
+            move_to_trash_dir(&base.join("a.md"), &trash).unwrap();
+        }
+        assert!(!base.join("a.md").exists());
+        assert!(!trash.join("1000-old.md").exists());
+        assert_eq!(std::fs::read_dir(&trash).unwrap().count(), 2);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn images_go_next_to_the_note() {

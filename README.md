@@ -69,6 +69,18 @@ npm run build -- --bundles nsis
 
 Tests of the sync engine, the providers and the notes module: `cd src-tauri && cargo test`.
 
+### Android APK
+
+Needs JDK 17+, the Android SDK (platform 36, build-tools, NDK) and the Rust targets `aarch64-linux-android` and `armv7-linux-androideabi`, with `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME` set:
+
+```bash
+npm run android:apk
+```
+
+The APK is written to `src-tauri/gen/android/app/build/outputs/apk/universal/release/`. It is signed with the key named in `src-tauri/gen/android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`; not committed), or with the debug key of the machine when that file is missing. Android installs an update only over an app signed with the same key.
+
+On Android the notes are in the app's own storage (removed with the app), so set up OneDrive, Dropbox or WebDAV sync. Folder targets, the Claude Code CLI, self-update and opening notes in other programs are desktop only. Deleted notes are kept for 30 days in a `NoteStar Trash` folder next to the notes. Sync runs only while the app is open.
+
 ### Building installers with GitHub Actions
 
 The `.github/workflows/build.yml` workflow runs **only when manually triggered** (**Actions → Build installers → Run workflow**). It builds Windows x64 / ARM64 (NSIS), macOS ARM64 / x64 (`.dmg`) and Linux x64 (`.deb`, `.rpm`, `.AppImage`) installers. **Actions → Publish** uploads them, plus `readme.txt`, `whatsnew.txt` and `LICENSE`, to `/www/downloads/NoteStar/` over FTPS; it needs the **FTP_PASSWORD** Actions secret.

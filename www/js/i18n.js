@@ -13,6 +13,8 @@ export const getLang = () => lang;
 
 export function t(s, ...args) {
   let r = lang === 'en' ? EN[s] ?? s : s;
+  // a phone has no keyboard shortcuts
+  if (document.documentElement.classList.contains('mobile')) r = r.replace(/\s*\((?:Ctrl|F\d)[^)]*\)/g, '');
   if (args.length) r = r.replace(/\{(\d+)\}/g, (m, i) => (args[i] ?? ''));
   return r;
 }
