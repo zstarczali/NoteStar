@@ -29,10 +29,11 @@ class PublishTests(unittest.TestCase):
         self.artifact('windows/nsis/studio.exe')
         self.artifact('mac/dmg/studio.dmg')
         self.artifact('linux/appimage/studio.AppImage')
+        self.artifact('android/studio.apk')
 
         for name in publish.DOCUMENTS: self.artifact('guide/' + name)
         self.artifact('ignored.zip')
-        self.assertEqual(set(publish.collect_files(self.root)), {'studio.exe', 'studio.dmg', 'studio.AppImage', *publish.DOCUMENTS})
+        self.assertEqual(set(publish.collect_files(self.root)), {'studio.exe', 'studio.dmg', 'studio.AppImage', 'studio.apk', *publish.DOCUMENTS})
 
     def test_rejects_missing_guide_before_connecting(self):
         self.artifact('studio.exe')
@@ -112,6 +113,14 @@ class PublishTests(unittest.TestCase):
         current = prefix + '_1.6.0_x64-setup.exe'
         old = prefix + '_1.5.1_x64-setup.exe'
         ftp.nlst.return_value = [old, current, prefix + '_1.7.0_x64-setup.exe', 'other_1.0.0_x64-setup.exe', 'manual.pdf', '/outside/' + old, 'readme.txt']
+        publish.remove_previous_installers(ftp, {current: None}, publish.PurePosixPath('/www/downloads/NoteStar'))
+        ftp.delete.assert_called_once_with(old)
+
+    def test_cleanup_removes_older_apk(self):
+        ftp = MagicMock()
+        current = 'NoteStar_0.3.11_android.apk'
+        old = 'NoteStar_0.3.10_android.apk'
+        ftp.nlst.return_value = [old, current]
         publish.remove_previous_installers(ftp, {current: None}, publish.PurePosixPath('/www/downloads/NoteStar'))
         ftp.delete.assert_called_once_with(old)
 

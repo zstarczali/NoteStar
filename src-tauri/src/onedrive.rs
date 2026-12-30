@@ -115,15 +115,16 @@ pub async fn device_poll(client_id: &str, device_code: &str) -> Result<SignIn, S
         ("client_id", client_id.trim()),
         ("device_code", device_code),
     ];
-    let (_, v) = auth_post(client_id, "token", &form).await?;
+    let pending = || Ok(SignIn { status: "pending".into(), refresh_token: String::new(), account: String::new() });
+    // No network for a moment (a phone cuts off an app while the browser is in front of it):
+    // the code is still valid, the next poll asks again.
+    let Ok((_, v)) = auth_post(client_id, "token", &form).await else { return pending() };
     match v["error"].as_str() {
-        Some("authorization_pending") | Some("slow_down") => {
-            return Ok(SignIn { status: "pending".into(), refresh_token: String::new(), account: String::new() })
-        }
+        Some("authorization_pending") | Some("slow_down") => return pending(),
         Some(_) => return Err(auth_error(&v)),
         None => {}
     }
-    let access = v["access_token"].as_str().unwrap_or_default();
+    let Some(access) = v["access_token"].as_str() else { return pending() }; // a cut-off or non-JSON answer
     let me: Value = match http().get(format!("{GRAPH}/me")).bearer_auth(access).send().await {
         Ok(r) => r.json().await.unwrap_or(Value::Null),
         Err(_) => Value::Null,

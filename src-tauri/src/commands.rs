@@ -294,13 +294,36 @@ pub fn detect_cloud_folders() -> Vec<CloudFolder> {
 
 // ───────────────────────────── shell helpers ─────────────────────────────
 
+#[cfg(desktop)]
 use std::process::Command as Proc;
 
+#[cfg(desktop)]
 fn spawn(cmd: &mut Proc) -> Result<(), String> {
     cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+// The UI does not offer these two on a phone: other apps cannot see the notes folder.
+#[cfg(mobile)]
+fn not_on_mobile() -> Result<(), String> {
+    Err(tr("Ez a funkció mobilon nem érhető el.", "This feature is not available on mobile."))
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub fn reveal_in_explorer(path: String) -> Result<(), String> {
+    let _ = path;
+    not_on_mobile()
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub fn open_file(path: String) -> Result<(), String> {
+    let _ = path;
+    not_on_mobile()
+}
+
 /// Shows a file (selected) or a folder in the system file manager.
+#[cfg(desktop)]
 #[tauri::command]
 pub fn reveal_in_explorer(path: String) -> Result<(), String> {
     let is_file = Path::new(&path).is_file();
@@ -327,6 +350,7 @@ pub fn reveal_in_explorer(path: String) -> Result<(), String> {
 }
 
 /// Opens a file with its default application.
+#[cfg(desktop)]
 #[tauri::command]
 pub fn open_file(path: String) -> Result<(), String> {
     #[cfg(windows)]
@@ -339,16 +363,30 @@ pub fn open_file(path: String) -> Result<(), String> {
 
 /// Opens a web page in the default browser (http(s) only).
 #[tauri::command]
-pub fn open_url(url: String) -> Result<(), String> {
+pub fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) || url.chars().any(|c| c.is_whitespace() || c == '"') {
         return Err(tr("Érvénytelen webcím.", "Invalid web address."));
     }
+    #[cfg(mobile)]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+    }
+    #[cfg(desktop)]
+    {
+        let _ = app;
+        open_url_desktop(&url)
+    }
+}
+
+#[cfg(desktop)]
+fn open_url_desktop(url: &str) -> Result<(), String> {
     #[cfg(windows)]
-    return spawn(Proc::new("rundll32").args(["url.dll,FileProtocolHandler", &url]));
+    return spawn(Proc::new("rundll32").args(["url.dll,FileProtocolHandler", url]));
     #[cfg(target_os = "macos")]
-    return spawn(Proc::new("open").arg(&url));
+    return spawn(Proc::new("open").arg(url));
     #[cfg(not(any(windows, target_os = "macos")))]
-    return spawn(Proc::new("xdg-open").arg(&url));
+    return spawn(Proc::new("xdg-open").arg(url));
 }
 
 #[tauri::command]
@@ -506,20 +544,24 @@ pub fn app_info(state: State<'_, AppState>) -> AppInfo {
 
 // ───────────────────────────── splash screen / window ─────────────────────────────
 
+#[cfg(desktop)]
 static SPLASH_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// What is remembered of the main window: everything but the visibility
 /// (the main window must stay hidden until the splash is over).
+#[cfg(desktop)]
 pub fn window_state_flags() -> tauri_plugin_window_state::StateFlags {
     tauri_plugin_window_state::StateFlags::all() & !tauri_plugin_window_state::StateFlags::VISIBLE
 }
 
 /// How long the splash screen is shown; the main window appears after it.
+#[cfg(desktop)]
 pub const SPLASH_TIME: std::time::Duration = std::time::Duration::from_millis(2200);
 
 /// Creates the main window (hidden: `create: false` + `visible: false` in
 /// tauri.conf.json), after the splash: two WebView2 windows created at the
 /// same moment sometimes left the main one without a page.
+#[cfg(desktop)]
 pub fn create_main_window(app: &tauri::AppHandle) -> Result<(), String> {
     let cfg = app
         .config()
@@ -536,6 +578,7 @@ pub fn create_main_window(app: &tauri::AppHandle) -> Result<(), String> {
 }
 
 /// Shows the main window and closes the splash (only the first call counts).
+#[cfg(desktop)]
 pub fn finish_splash(app: &tauri::AppHandle) {
     use tauri::Manager;
     let Some(main) = app.get_webview_window("main") else {
@@ -558,22 +601,34 @@ pub fn finish_splash(app: &tauri::AppHandle) {
 /// Zoom of the whole page (Ctrl + / Ctrl - / Ctrl 0, Ctrl + mouse wheel).
 #[tauri::command]
 pub fn set_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
-    window.set_zoom(scale.clamp(0.5, 3.0)).map_err(|e| e.to_string())
+    #[cfg(desktop)]
+    return window.set_zoom(scale.clamp(0.5, 3.0)).map_err(|e| e.to_string());
+    #[cfg(mobile)]
+    {
+        let _ = (window, scale);
+        Ok(())
+    }
 }
 
 /// Text on the system clipboard (read here: navigator.clipboard.readText()
 /// makes the WebView ask the user for permission).
 #[tauri::command]
 pub fn clipboard_text() -> Result<String, String> {
-    arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(|e| e.to_string())
+    #[cfg(desktop)]
+    return arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(|e| e.to_string());
+    // a phone has its own cut / copy / paste menu
+    #[cfg(mobile)]
+    Err("not supported".into())
 }
 
+#[cfg(desktop)]
 pub fn save_window_state(app: &tauri::AppHandle) {
     use tauri_plugin_window_state::AppHandleExt;
     let _ = app.save_window_state(window_state_flags());
 }
 
 /// Saves the window state shortly after the last move/resize.
+#[cfg(desktop)]
 pub fn save_window_state_later(app: &tauri::AppHandle) {
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};

@@ -2,12 +2,14 @@
 # Runs ONLY when started by hand: GitHub → Actions → "Build installers" → Run workflow
 # (or: gh workflow run build.yml --ref <branch>). There is no push / PR trigger.
 #
-# Installers (unsigned):
+# Installers (unsigned, except Android):
 #   Windows x64    NSIS .exe
 #   Windows ARM64  NSIS .exe (cross-compiled on x64)
 #   macOS ARM64    .dmg (Apple Silicon)
 #   macOS x64      .dmg (Intel, cross-compiled on the ARM runner)
 #   Linux x64      .deb, .rpm, .AppImage
+#   Android        .apk (ARM64 + ARMv7), signed: needs the ANDROID_KEYSTORE_BASE64 and
+#                  ANDROID_KEYSTORE_PASSWORD Actions secrets (key alias: notestar)
 name: Build installers
 
 on:
@@ -100,3 +102,86 @@ jobs:
             readme.txt
             whatsnew.txt
             LICENSE
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: 28.2.13676358
+    steps:
+      # an unsigned or debug-signed APK could not update the installed app
+      - name: Check signing secrets
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::Set the ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD repository Actions secrets."
+            exit 1
+          fi
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: android
+
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK_VERSION"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install Tauri CLI
+        run: npm ci
+
+      - name: Prepare signing key
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/notestar.jks"
+          # a backslash is an escape character in .properties files
+          ESCAPED="${PASSWORD//\\/\\\\}"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=notestar\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/notestar.jks" "$ESCAPED" "$ESCAPED" > src-tauri/gen/android/keystore.properties
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
+      - name: Build
+        run: npm run android:apk -- --ci
+
+      - name: Name and verify the APK
+        run: |
+          VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          APK="NoteStar_${VERSION}_android.apk"
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "$APK"
+          CERTS="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK")"
+          echo "$CERTS"
+          grep -q "CN=NoteStar" <<< "$CERTS"
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/notestar.jks" src-tauri/gen/android/keystore.properties
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoteStar-android
+          if-no-files-found: error
+          path: NoteStar_*_android.apk

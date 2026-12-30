@@ -161,7 +161,7 @@ impl Remote {
                 if !p.exists() {
                     return Ok(());
                 }
-                trash::delete(&p).or_else(|_| std::fs::remove_file(&p)).map_err(|e| format!("{}: {e}", p.display()))?;
+                notes::to_trash(&p).or_else(|_| std::fs::remove_file(&p)).map_err(|e| format!("{}: {e}", p.display()))?;
                 // an emptied folder goes too, so deleted folders do not linger as empty shells
                 let mut dir = p.parent().map(PathBuf::from);
                 while let Some(d) = dir {

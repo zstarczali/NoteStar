@@ -3,7 +3,7 @@
 
 import {
   invoke, h, icon, toast, modal, confirmDlg, contextMenu, fitTabs, dragTab, debounce, basename,
-  initUiState, uiGet, uiSet, editMenu, splitter, relTime,
+  initUiState, uiGet, uiSet, editMenu, splitter, relTime, isMobile, closeMenu,
 } from './util.js';
 import { t, setLang, getLang } from './i18n.js';
 import { aiUsageInit, aiUsageItem } from './aiusage.js';
@@ -73,6 +73,7 @@ const ctx = {
 
 /** Full-text search in every note, from the find bar / a selection. */
 function searchAll(q) {
+  showList(true);
   sidebar.focusSearch((q || '').trim());
 }
 
@@ -194,7 +195,7 @@ function persistSession() {
 
 async function openNote(rel, { line, find, background } = {}) {
   // a picture is not a note: show it with the system viewer
-  if (/\.(png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i.test(rel)) { ctx.openExternal(rel); return null; }
+  if (/\.(png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i.test(rel)) { if (isMobile) sidebar.preview(rel); else ctx.openExternal(rel); return null; }
   let i = S.tabs.findIndex((v) => v.rel === rel);
   if (i < 0) {
     const v = new NoteView(ctx, rel);
@@ -204,6 +205,15 @@ async function openNote(rel, { line, find, background } = {}) {
     S.tabs.splice(i, 0, v);
   }
   if (!background) S.active = i;
+  if (isMobile && !background) {
+    showList(false);
+    // one note at a time on a phone (there is no tab strip); the others are saved and closed
+    if (onePane()) {
+      const open = S.tabs[i];
+      for (const o of S.tabs.filter((x) => x !== open)) if (await o.save()) S.tabs.splice(S.tabs.indexOf(o), 1);
+      i = S.active = S.tabs.indexOf(open);
+    }
+  }
   persistSession();
   sidebar.reveal(rel);
   renderAll();
@@ -435,6 +445,7 @@ function syncSummary() {
 
 function renderToolbar() {
   const el = document.getElementById('toolbar');
+  if (isMobile) { renderMobileToolbar(el); return; }
   const v = cur();
   const nextTheme = nextBasicTheme();
   const sy = syncSummary();
@@ -465,6 +476,77 @@ function renderToolbar() {
   );
 }
 
+// ───────────────────────── phone layout ─────────────────────────
+
+/** Narrow screen: either the list of the notes or the open note is shown. */
+const onePane = () => isMobile && innerWidth <= 720;
+const listShown = () => document.body.classList.contains('show-list');
+function showList(on) {
+  if (!isMobile || listShown() === on) return;
+  document.body.classList.toggle('show-list', on);
+  if (on) document.activeElement?.blur?.();
+  renderToolbar();
+  renderStatusbar();
+}
+
+/** What the Back button closes now, the topmost first; null = leave the app. */
+function backAction() {
+  if (document.querySelector('.menu')) return closeMenu;
+  const x = [...document.querySelectorAll('.overlay')].pop();
+  if (x) return () => { if (x.id === 'update-ov') x.els.close.click(); else x.querySelector('.modal-x')?.click(); };
+  if (document.querySelector('.ai-panel')) return closeAiPanel;
+  if (cur()?.findBar) return () => cur().closeFind();
+  if (onePane() && !listShown()) return () => showList(true);
+  return null;
+}
+
+/** The Back button is taken over only while there is something to close. */
+function watchBack() {
+  let listener = null, chain = Promise.resolve();
+  const update = () => {
+    chain = chain.then(async () => {
+      const want = !!backAction();
+      if (want && !listener) listener = await window.__TAURI__.app.onBackButtonPress(() => { backAction()?.(); });
+      else if (!want && listener) { const l = listener; listener = null; await l.unregister(); }
+    }).catch((e) => console.warn('back button:', e));
+  };
+  new MutationObserver(update).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  window.addEventListener('resize', update);
+  update();
+}
+
+function renderMobileToolbar(el) {
+  const v = cur();
+  const list = onePane() && listShown();
+  const sy = syncSummary();
+  const syncing = syncer.isRunning();
+  const btn = (label, ic, action, o) => tb(label, ic, action, o);
+  const more = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    contextMenu({ clientX: r.right, clientY: r.bottom, preventDefault() {}, stopPropagation() {} }, [
+      ...(v && !list ? [
+        { label: t('Keresés a jegyzetben'), icon: 'search', action: () => v.openFind() },
+        aiOn() ? { label: t('AI asszisztens'), icon: 'sparkle', action: () => aiNote() } : null,
+        { label: t('Átnevezés…'), icon: 'rename', action: () => renameEntry(v.rel, false) },
+        { label: t('Törlés (lomtárba)'), icon: 'trash', danger: true, action: () => deleteEntry(v.rel, false) },
+        '-',
+      ] : []),
+      { label: t('Beállítások'), icon: 'settings', action: () => settingsDlg() },
+      { label: t('Névjegy'), icon: 'info', action: () => aboutDlg() },
+    ]);
+  };
+  el.replaceChildren(...[
+    onePane() && !list ? btn(t('Jegyzetek'), 'back', () => showList(true)) : null,
+    h('div.repo-title', h('span.rn', v && !list ? v.title() : 'NoteStar'),
+      v && !list && dirOf(v.rel) ? h('span.rb', icon('folder'), dirOf(v.rel)) : null),
+    h('div.tb-spacer'),
+    list || !v ? btn(t('Új jegyzet'), 'newNote', () => newNote(''))
+      : btn(v.mode === 'preview' ? t('Szerkesztés') : t('Előnézet'), v.mode === 'preview' ? 'edit' : 'eye', () => v.setMode(v.mode === 'preview' ? 'edit' : 'preview')),
+    btn(t('Szinkron'), 'sync', () => (sy.enabled.length ? syncNow() : settingsDlg('sync')), { cls: syncing ? '.syncing' : '', badge: sy.failed.length ? '!' : null }),
+    btn(t('Továbbiak'), 'more', more),
+  ].filter(Boolean));
+}
+
 function renderStatusbar() {
   const el = document.getElementById('statusbar');
   const v = cur();
@@ -478,7 +560,7 @@ function renderStatusbar() {
     S.busy && !S.syncText ? h('span', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, icon('refresh', 'spin'), S.busyLabel || t('Folyamatban…'))
       : h('a.notes-path', { title: t('Jegyzetmappa megnyitása'), on: { click: () => invoke('reveal_in_explorer', { path: S.notesDir }).catch(() => {}) } }, icon('folder'), v ? v.rel : S.notesDir),
     h('span.grow'),
-    ...(v ? v.status() : []),
+    ...(v && !(onePane() && listShown()) ? v.status() : []),
     syncEl,
     zoomNow() !== 1 ? h('span.zoom-status', { title: t('Nagyítás visszaállítása 100%-ra (Ctrl+0)'), on: { click: () => setZoom(1) } }, Math.round(zoomNow() * 100) + '%') : null,
     aiOn() ? aiUsageItem(aiKey() ? aiModel() : t('nincs beállítva')) : null,
@@ -489,7 +571,7 @@ function renderStatusbar() {
 function renderContent() {
   const el = document.getElementById('content');
   const v = cur();
-  if (!v) { renderWelcome(el); return; }
+  if (!v) { showList(true); renderWelcome(el); return; }
   v.mount(el);
 }
 
@@ -506,7 +588,7 @@ function renderWelcome(el) {
       hasTargets ? card('sync', t('Szinkron most'), t('Minden bekapcsolt cél'), 'F5', () => syncNow())
         : card('sync', t('Szinkron beállítása'), t('OneDrive, Dropbox, WebDAV vagy mappa'), null, () => settingsDlg('sync')),
       aiOn() ? card('sparkle', t('AI asszisztens'), t('Összefoglal, javít, fordít, teendőket gyűjt'), 'Ctrl+Shift+A', () => (cur() ? aiNote() : toast(t('Nyiss meg egy jegyzetet.'))))
-        : card('folderOpen', t('Jegyzetmappa'), S.notesDir, null, () => invoke('reveal_in_explorer', { path: S.notesDir }).catch((e) => toast(String(e), 'err')))),
+        : isMobile ? null : card('folderOpen', t('Jegyzetmappa'), S.notesDir, null, () => invoke('reveal_in_explorer', { path: S.notesDir }).catch((e) => toast(String(e), 'err')))),
     recent.length ? h('div.wl-h', t('Legutóbb módosított jegyzetek')) : null,
     recent.length ? h('div.recent', recent.map((e) => h('div.recent-item', { title: e.rel, on: { click: () => openNote(e.rel) } },
       icon(conflictOriginal(e.rel) ? 'warnTri' : 'note'),
@@ -719,8 +801,8 @@ async function aboutDlg() {
     h('div.about-copy', '© 2026 Zsolt Tarczali'));
   const res = await modal({ title: t('Névjegy'), body, buttons: [
     { label: t('Vegyél nekem egy kávét'), value: 'donate' },
-    { label: t('Frissítések keresése'), value: 'update' },
-    { label: t('Beállítások mappa'), value: 'folder' },
+    ...(isMobile ? [] : [{ label: t('Frissítések keresése'), value: 'update' },
+      { label: t('Beállítások mappa'), value: 'folder' }]),
     { label: t('Másolás'), value: 'copy' },
     { label: t('Bezárás'), value: false, primary: true },
   ] });
@@ -740,6 +822,7 @@ async function settingsDlg(startTab) {
   const chk = (name, label, val) => { const e = h('input', { type: 'checkbox', checked: !!val }); els[name] = e; return h('label.chk.full', e, label); };
 
   // ── notes ──
+  const nm = (el) => { if (isMobile) el.style.display = 'none'; return el; }; // not on a phone
   const defDir = await invoke('default_notes_dir').catch(() => '');
   const notesDir = h('input.inp', { value: s.notes_dir || '', placeholder: defDir, spellcheck: 'false' });
   const browseNotes = h('button.btn', { type: 'button', on: { click: async () => {
@@ -764,7 +847,7 @@ async function settingsDlg(startTab) {
   const dsModelSel = sel([...dsModels.map((m) => [m, m]), ['custom', t('Egyéb…')]], dsModels.includes(dsModel) ? dsModel : 'custom');
   const dsCustom = h('input.inp', { value: dsModels.includes(dsModel) ? '' : dsModel, placeholder: 'model id', style: { display: dsModels.includes(dsModel) ? 'none' : '' } });
   dsModelSel.addEventListener('change', () => (dsCustom.style.display = dsModelSel.value === 'custom' ? '' : 'none'));
-  const providerSel = sel([['anthropic', 'Anthropic Claude (API key)'], ['claude-cli', t('Claude Code CLI (saját bejelentkezés)')], ['deepseek', 'DeepSeek'], ['ollama', t('Ollama (helyi modell)')]], s.ai_provider || 'anthropic');
+  const providerSel = sel([['anthropic', 'Anthropic Claude (API key)'], ...(isMobile ? [] : [['claude-cli', t('Claude Code CLI (saját bejelentkezés)')]]), ['deepseek', 'DeepSeek'], ['ollama', t('Ollama (helyi modell)')]], s.ai_provider || 'anthropic');
   const cliPath = h('input.inp', { value: s.claude_cli_path || '', placeholder: t('üres = megkeresi (PATH, ~/.local/bin, Homebrew, npm)'), spellcheck: 'false' });
   const cliField = h('label.field.full', h('span', t('Claude CLI útvonala')), cliPath,
     h('span.note', t('A telepített Claude Code CLI-t (claude) futtatja a saját bejelentkezéseddel, így itt nem kell API kulcs. Bejelentkezés: futtasd egyszer a „claude” parancsot egy terminálban.')));
@@ -864,8 +947,8 @@ async function settingsDlg(startTab) {
 
   const tabs = [
     ['notes', t('Jegyzetek'), h('div.settings-grid',
-      h('label.field.full', h('span', t('Jegyzetmappa')), h('div', { style: { display: 'flex', gap: '6px' } }, notesDir, browseNotes),
-        h('span.note', t('Itt vannak a jegyzetek sima fájlként (üres = {0}). Bármely szövegszerkesztővel is megnyithatók.', defDir))),
+      nm(h('label.field.full', h('span', t('Jegyzetmappa')), h('div', { style: { display: 'flex', gap: '6px' } }, notesDir, browseNotes),
+        h('span.note', t('Itt vannak a jegyzetek sima fájlként (üres = {0}). Bármely szövegszerkesztővel is megnyithatók.', defDir)))),
       fld('extensions', t('Jegyzetként kezelt kiterjesztések'), h('input.inp', { value: s.extensions || '', spellcheck: 'false' }), t('Pontosvesszővel elválasztva, pl. md;txt;markdown. * = minden fájl (a szinkron is így szűr).'), true),
       fld('new_note_ext', t('Új jegyzet formátuma'), sel([['md', 'Markdown (.md)'], ['txt', t('Sima szöveg (.txt)')]], s.new_note_ext || 'md')),
       fld('view_mode', t('Alapnézet'), sel([['edit', t('Szerkesztés')], ['split', t('Osztott (szerkesztő + előnézet)')], ['preview', t('Előnézet')]], s.view_mode || 'edit')),
@@ -887,8 +970,8 @@ async function settingsDlg(startTab) {
       h('div'),
       fld('theme', t('Téma'), sel([['dark', t('Sötét')], ['light', t('Világos')], ['ai', 'Neon'], ['retro', t('Retró (8 bites)')], ['modern', t('Modern (üveg)')], ['modern-dark', t('Modern sötét (üveg)')], ['system', t('Rendszer szerint')]], s.theme)),
       fld('font_size', t('Felület betűmérete'), h('input.inp', { type: 'number', min: 10, max: 20, value: s.font_size })),
-      fld('zoom', t('Nagyítás'), sel(ZOOMS.map((z) => [String(z), Math.round(z * 100) + '%']), String(ZOOMS.includes(zoomNow()) ? zoomNow() : 1)),
-        t('Gyorsan: Ctrl + / Ctrl − / Ctrl 0, vagy Ctrl + egérgörgő.')))],
+      nm(fld('zoom', t('Nagyítás'), sel(ZOOMS.map((z) => [String(z), Math.round(z * 100) + '%']), String(ZOOMS.includes(zoomNow()) ? zoomNow() : 1)),
+        t('Gyorsan: Ctrl + / Ctrl − / Ctrl 0, vagy Ctrl + egérgörgő.'))))],
     ['ai', 'AI', h('div.settings-grid',
       h('label.chk.full.ai-switch', aiEnabled, h('b', t('AI funkciók bekapcsolása'))),
       h('div.note.full', t('Kikapcsolva a NoteStar semmilyen AI szolgáltatóhoz nem fordul, és az AI gombok sem látszanak.')),
@@ -899,6 +982,7 @@ async function settingsDlg(startTab) {
         h('button.btn', { on: { click: () => saveUpdServer() } }, t('Keresés most'))),
         h('span.note', t('Elég a szerver címe (pl. https://www.c64va.pro/), a NoteStar a downloads/NoteStar/ mappában keresi a telepítőket. Más mappához add meg a teljes címét. Üres = alapértelmezett.'))))],
   ];
+  if (isMobile) tabs.pop(); // no self-update: a new APK is installed by hand
   const tabBtns = tabs.map(([id, label]) => h('button.stab', { type: 'button', 'data-label': label, on: { click: () => showTab(id) } }, label));
   const panes = h('div.settings-panes', ...tabs.map(([, , el]) => el));
   const showTab = (id) => {
@@ -1089,10 +1173,11 @@ async function boot() {
   S.notesDir = await invoke('notes_dir').catch(() => '');
   await loadMarks();
   splitter(document.getElementById('side-split'), document.getElementById('sidebar'), { min: 180, max: 640, key: 'ns.sideW' });
+  if (isMobile) document.body.classList.add('show-list');
   await sidebar.refresh();
   renderAll();
   aiUsageInit(() => renderStatusbar());
-  startDonationTimer();
+  if (!isMobile) startDonationTimer();
   loadSyncInfo();
 
   // previously open notes
@@ -1183,7 +1268,7 @@ async function boot() {
     wheelSum = 0;
   }, { passive: false });
   document.addEventListener('contextmenu', (e) => {
-    if (e.defaultPrevented) return;
+    if (e.defaultPrevented || isMobile) return; // Android has its own text selection menu
     e.preventDefault();
     editMenu(e);
   });
@@ -1215,9 +1300,19 @@ async function boot() {
   // the star in the editor head follows the stars changed anywhere
   onStars(() => { for (const v of S.tabs) if (v.root) v.drawHead(); });
   onColors(() => { for (const v of S.tabs) if (v.root) v.drawHead(); renderTabs(); });
+  if (isMobile) {
+    watchBack();
+    window.addEventListener('resize', debounce(() => renderToolbar(), 100));
+    // Android may end an app in the background without a word: save when it is left
+    document.addEventListener('visibilitychange', async () => {
+      if (!document.hidden) return;
+      await saveAll();
+      await saveSettings();
+    });
+  }
   startAutoSync();
   if (S.settings.sync_on_start !== false && S.settings.targets.some((x) => x.enabled)) setTimeout(() => { lastAuto = Date.now(); syncer.syncAll(); }, 1500);
-  if (S.settings.update_check !== false) setTimeout(() => checkForAppUpdate({ silent: true }), 4000);
+  if (!isMobile && S.settings.update_check !== false) setTimeout(() => checkForAppUpdate({ silent: true }), 4000);
 }
 
 boot();

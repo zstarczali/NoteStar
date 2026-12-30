@@ -19,7 +19,9 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder
         // a second launch brings the running NoteStar to the front instead of a second window
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
@@ -50,37 +52,14 @@ pub fn run() {
         ])?;
         Menu::with_items(app, &[&app_menu, &edit])
     });
-    builder
-        .plugin(tauri_plugin_dialog::init())
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(commands::window_state_flags())
                 .with_denylist(&["splashscreen"])
                 .build(),
         )
-        .setup(|app| {
-            let dir = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir().join("NoteStar"));
-            usage::init(app.handle().clone(), dir.clone());
-            let docs = app
-                .path()
-                .document_dir()
-                .or_else(|_| app.path().home_dir())
-                .unwrap_or_else(|_| std::env::temp_dir());
-            let state = AppState { settings: settings::SettingsStore::load(dir), default_notes: docs.join("NoteStar") };
-            let _ = std::fs::create_dir_all(state.notes_dir());
-            app.manage(state);
-            let started = std::time::Instant::now();
-            let handle = app.handle().clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(300));
-                if let Err(e) = commands::create_main_window(&handle) {
-                    eprintln!("NoteStar: could not create the main window: {e}");
-                }
-                std::thread::sleep(commands::SPLASH_TIME.saturating_sub(started.elapsed()));
-                commands::finish_splash(&handle);
-            });
-            Ok(())
-        })
         .on_window_event(|window, event| {
             if window.label() == "splashscreen" && matches!(event, tauri::WindowEvent::Destroyed) {
                 commands::finish_splash(window.app_handle());
@@ -94,6 +73,39 @@ pub fn run() {
                     _ => {}
                 }
             }
+        });
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_opener::init());
+    builder
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let dir = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir().join("NoteStar"));
+            usage::init(app.handle().clone(), dir.clone());
+            let docs = app
+                .path()
+                .document_dir()
+                .or_else(|_| app.path().home_dir())
+                .unwrap_or_else(|_| std::env::temp_dir());
+            let state = AppState { settings: settings::SettingsStore::load(dir), default_notes: docs.join("NoteStar") };
+            let _ = std::fs::create_dir_all(state.notes_dir());
+            app.manage(state);
+            // On a phone the only window comes from tauri.android.conf.json, without a splash.
+            #[cfg(mobile)]
+            notes::set_trash_dir(docs.join("NoteStar Trash"));
+            #[cfg(desktop)]
+            {
+                let started = std::time::Instant::now();
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    if let Err(e) = commands::create_main_window(&handle) {
+                        eprintln!("NoteStar: could not create the main window: {e}");
+                    }
+                    std::thread::sleep(commands::SPLASH_TIME.saturating_sub(started.elapsed()));
+                    commands::finish_splash(&handle);
+                });
+            }
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             usage::ai_usage,

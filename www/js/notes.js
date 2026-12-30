@@ -1,6 +1,6 @@
 // NoteStar – the notes tree (sidebar) and the note editor with Markdown preview.
 
-import { invoke, h, icon, toast, modal, contextMenu, formDlg, debounce, esc, relTime, basename, uiGet, uiSet } from './util.js';
+import { invoke, h, icon, toast, modal, contextMenu, formDlg, debounce, esc, relTime, basename, uiGet, uiSet, isMobile } from './util.js';
 import { t } from './i18n.js';
 import { mdRender, taskLines, resolveRel, relLink, setImageSize } from './markdown.js';
 
@@ -392,7 +392,7 @@ export function createSidebar(ctx) {
         if (e.dir) {
           const open = !closed.has(e.rel) || !!q;
           const row = h('div.trow.tdir' + (open ? '.open' : ''), {
-            style: { '--lvl': lvl }, title: e.rel, draggable: 'true',
+            style: { '--lvl': lvl }, title: e.rel, draggable: isMobile ? null : 'true',
             on: {
               click: () => { if (closed.has(e.rel)) closed.delete(e.rel); else closed.add(e.rel); saveClosed(); draw(); },
               dragstart: (ev) => { dragRel = e.rel; ev.dataTransfer.setData('text/plain', e.rel); },
@@ -401,7 +401,7 @@ export function createSidebar(ctx) {
                 { label: t('Új mappa itt'), icon: 'newFolder', action: () => ctx.newFolder(e.rel) },
                 '-',
                 { label: t('Átnevezés…'), icon: 'rename', key: 'F2', action: () => ctx.renameEntry(e.rel, true) },
-                { label: t('Megjelenítés a mappában'), icon: 'folderOpen', action: () => ctx.reveal(e.rel) },
+                isMobile ? null : { label: t('Megjelenítés a mappában'), icon: 'folderOpen', action: () => ctx.reveal(e.rel) },
                 '-',
                 { label: t('Törlés (lomtárba)'), icon: 'trash', danger: true, action: () => ctx.deleteEntry(e.rel, true) },
               ]),
@@ -414,7 +414,7 @@ export function createSidebar(ctx) {
           // a picture (attachment): preview on click, insert into the open note
           const name = basename(e.rel);
           rows.push(h('div.trow.tnote.timg', {
-            style: { '--lvl': lvl }, title: `${e.rel}\n${fmtSize(e.size)} · ${t('Módosítva: {0}', relTime(e.mtime / 1000))}`, draggable: 'true',
+            style: { '--lvl': lvl }, title: `${e.rel}\n${fmtSize(e.size)} · ${t('Módosítva: {0}', relTime(e.mtime / 1000))}`, draggable: isMobile ? null : 'true',
             dataset: { rel: e.rel },
             on: {
               click: () => imagePreview(ctx, e),
@@ -424,9 +424,9 @@ export function createSidebar(ctx) {
                 { label: t('Beszúrás a jegyzetbe'), icon: 'fmtImage', disabled: !ctx.activeRel(), action: () => ctx.linkImage(e.rel) },
                 '-',
                 { label: t('Átnevezés…'), icon: 'rename', key: 'F2', action: () => ctx.renameEntry(e.rel, false) },
-                { label: t('Megnyitás külső programmal'), icon: 'open', action: () => ctx.openExternal(e.rel) },
-                { label: t('Megjelenítés a mappában'), icon: 'folderOpen', action: () => ctx.reveal(e.rel) },
-                { label: t('Útvonal másolása'), icon: 'copy', action: () => invoke('note_path', { rel: e.rel }).then((p) => navigator.clipboard.writeText(p)).then(() => toast(t('Vágólapra másolva'), 'ok', 1500)) },
+                isMobile ? null : { label: t('Megnyitás külső programmal'), icon: 'open', action: () => ctx.openExternal(e.rel) },
+                isMobile ? null : { label: t('Megjelenítés a mappában'), icon: 'folderOpen', action: () => ctx.reveal(e.rel) },
+                isMobile ? null : { label: t('Útvonal másolása'), icon: 'copy', action: () => invoke('note_path', { rel: e.rel }).then((p) => navigator.clipboard.writeText(p)).then(() => toast(t('Vágólapra másolva'), 'ok', 1500)) },
                 '-',
                 { label: t('Törlés (lomtárba)'), icon: 'trash', danger: true, action: () => ctx.deleteEntry(e.rel, false) },
               ]),
@@ -436,7 +436,7 @@ export function createSidebar(ctx) {
           const ext = extOf(e.rel);
           const conflict = !!conflictOriginal(e.rel);
           rows.push(h('div.trow.tnote' + (e.rel === active ? '.sel' : '') + (conflict ? '.conflict' : ''), {
-            style: { '--lvl': lvl }, title: `${e.rel}\n${t('Módosítva: {0}', relTime(e.mtime / 1000))}`, draggable: 'true',
+            style: { '--lvl': lvl }, title: `${e.rel}\n${t('Módosítva: {0}', relTime(e.mtime / 1000))}`, draggable: isMobile ? null : 'true',
             dataset: { rel: e.rel, ...colorData(e.rel) },
             on: {
               click: () => ctx.openNote(e.rel),
@@ -446,9 +446,9 @@ export function createSidebar(ctx) {
                 starMenuItem(e.rel),
                 colorMenuItem(e.rel),
                 { label: t('Átnevezés…'), icon: 'rename', key: 'F2', action: () => ctx.renameEntry(e.rel, false) },
-                { label: t('Megnyitás külső programmal'), icon: 'open', action: () => ctx.openExternal(e.rel) },
-                { label: t('Megjelenítés a mappában'), icon: 'folderOpen', action: () => ctx.reveal(e.rel) },
-                { label: t('Útvonal másolása'), icon: 'copy', action: () => invoke('note_path', { rel: e.rel }).then((p) => navigator.clipboard.writeText(p)).then(() => toast(t('Vágólapra másolva'), 'ok', 1500)) },
+                isMobile ? null : { label: t('Megnyitás külső programmal'), icon: 'open', action: () => ctx.openExternal(e.rel) },
+                isMobile ? null : { label: t('Megjelenítés a mappában'), icon: 'folderOpen', action: () => ctx.reveal(e.rel) },
+                isMobile ? null : { label: t('Útvonal másolása'), icon: 'copy', action: () => invoke('note_path', { rel: e.rel }).then((p) => navigator.clipboard.writeText(p)).then(() => toast(t('Vágólapra másolva'), 'ok', 1500)) },
                 '-',
                 { label: t('Törlés (lomtárba)'), icon: 'trash', danger: true, key: 'Del', action: () => ctx.deleteEntry(e.rel, false) },
               ]),
@@ -476,6 +476,7 @@ export function createSidebar(ctx) {
 
   const api = {
     refresh,
+    preview: (rel) => { const e = entries.find((x) => x.rel === rel); if (e) imagePreview(ctx, e); },
     draw,
     entries: () => entries,
     focusSearch: (q) => {
@@ -519,7 +520,7 @@ async function imagePreview(ctx, e) {
     title: basename(e.rel), wide: true,
     body: h('div.img-prev', img, info),
     buttons: [
-      { label: t('Megnyitás külső programmal'), value: 'ext' },
+      isMobile ? null : { label: t('Megnyitás külső programmal'), value: 'ext' },
       ctx.activeRel() ? { label: t('Beszúrás a jegyzetbe'), value: 'insert' } : null,
       { label: t('Bezárás'), value: null, primary: true },
     ].filter(Boolean),
@@ -588,6 +589,7 @@ export class NoteView {
     this.saving = false;
     this.error = '';
     this.mode = ctx.settings().view_mode || 'edit';
+    if (isMobile && this.mode === 'split' && innerWidth <= 720) this.mode = 'edit';
     this.root = null;
     this.saveSoon = debounce(() => this.save(), 700);
   }
@@ -1055,6 +1057,13 @@ export class NoteView {
 
   /** Picks image files in a dialog. */
   async pickImage() {
+    // Android gives no file paths: the webview's own picker returns the pictures themselves
+    if (isMobile) {
+      const inp = h('input', { type: 'file', accept: 'image/*', multiple: true });
+      inp.addEventListener('change', () => { if (inp.files.length) this.addImages([...inp.files], false); });
+      inp.click();
+      return;
+    }
     const sel = await invoke('plugin:dialog|open', { options: {
       multiple: true, title: t('Kép beszúrása'),
       filters: [{ name: t('Képek'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif', 'ico'] }],
