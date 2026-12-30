@@ -46,15 +46,17 @@ export function aiUsageItem(modelLabel) {
     report?.last ? L('Utolsó válasz: {0} be + {1} ki', 'Last answer: {0} in + {1} out', full(report.last.input + report.last.cache_read + report.last.cache_write), full(report.last.output)) : null,
   ].filter(Boolean).join('\n');
   return h('a.ai-usage', { title: tip, on: { click: () => aiUsageDlg() } },
-    icon('sparkle'), L('AI: {0}', 'AI: {0}', modelLabel), total ? h('span.ai-tok', ` · ${fmtTokens(total)} ${L('token', 'tokens')}`) : null);
+    icon('sparkle'), h('span.ai-model', L('AI: {0}', 'AI: {0}', modelLabel)), total ? h('span.ai-tok', h('span.ai-sep', ' · '), fmtTokens(total), h('span.ai-unit', ` ${L('token', 'tokens')}`)) : null);
 }
 
 /** Details per provider / model, with a reset button. */
 export async function aiUsageDlg() {
   try { report = await invoke('ai_usage'); } catch (e) { toast(String(e), 'err'); return; }
   const r = report;
-  const head = h('tr', ['', L('Kérés', 'Requests'), L('Bemenet', 'Input'), L('Kimenet', 'Output'), L('Cache írás', 'Cache write'), L('Cache olvasás', 'Cache read'), L('Összesen', 'Total')].map((x) => h('th', x)));
-  const row = (name, c, cls = '') => h('tr' + cls, h('td', name), ...[c.requests, c.input, c.output, c.cache_write, c.cache_read, sum(c)].map((x) => h('td.num', full(x))));
+  const cols = [L('Kérés', 'Requests'), L('Bemenet', 'Input'), L('Kimenet', 'Output'), L('Cache írás', 'Cache write'), L('Cache olvasás', 'Cache read'), L('Összesen', 'Total')];
+  const head = h('tr', ['', ...cols].map((x) => h('th', x)));
+  // data-l: the column name, shown in the cell where the table is too wide (phones)
+  const row = (name, c, cls = '') => h('tr' + cls, h('td', name), ...[c.requests, c.input, c.output, c.cache_write, c.cache_read, sum(c)].map((x, i) => h('td.num', { 'data-l': cols[i] }, full(x))));
   const models = Object.entries(r.all.models || {}).sort((a, b) => sum(b[1]) - sum(a[1]));
   const cost = r.all.total.cost_usd;
   const since = new Date(r.all.since).toLocaleString(getLang() === 'en' ? 'en-US' : 'hu-HU');

@@ -57,7 +57,11 @@ html.mobile .ed-text, html.mobile .ed-hl-in { font-size: var(--ed-size); }
 html.mobile .md-view li.task input { width: 20px; height: 20px; vertical-align: -4px; }
 html.mobile .ed-find .icon-btn, html.mobile .ed-find .find-opt { min-width: 36px; height: 36px; padding: 8px; }
 
-html.mobile #statusbar { height: 28px; }
+html.mobile #statusbar { height: 28px; white-space: nowrap; overflow: hidden; }
+html.mobile #statusbar > * { flex-shrink: 0; }
+html.mobile #statusbar .ai-usage { flex-shrink: 1; min-width: 0; }
+html.mobile #statusbar .ai-usage svg.i, html.mobile #statusbar .ai-tok { flex: none; }
+html.mobile #statusbar .ai-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 html.mobile #statusbar .notes-path { display: none; }
 html.mobile #side-split { display: none; }
 
@@ -82,6 +86,10 @@ html.mobile .stab { flex: none; padding: 11px 14px; }
 
 @media (max-width: 720px) {
   html.mobile #tabs { display: none; }
+  html.mobile #statusbar { gap: 12px; justify-content: space-between; }
+  html.mobile #statusbar .grow { display: none; }
+  /* the icon and the number are enough; the model is in the dialog behind them */
+  html.mobile #statusbar .ai-model, html.mobile #statusbar .ai-sep, html.mobile #statusbar .ai-unit { display: none; }
   html.mobile #sidebar { width: 100% !important; max-width: none; border-right: 0; }
   html.mobile body:not(.show-list) #sidebar { display: none; }
   html.mobile body.show-list #content { display: none; }
@@ -102,4 +110,14 @@ html.mobile .stab { flex: none; padding: 11px 14px; }
   html.mobile .tg-item { flex-wrap: wrap; }
   html.mobile .ai-panel { inset: 0; width: 100%; border: 0; border-radius: 0; z-index: 60; }
   html.mobile .md-help th { white-space: normal; }
+
+  /* AI token usage: a card per model instead of seven columns */
+  html.mobile .ai-usage-tbl, html.mobile .ai-usage-tbl tbody { display: block; }
+  html.mobile .ai-usage-tbl thead { display: none; }
+  html.mobile .ai-usage-tbl tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  html.mobile .ai-usage-tbl tr.tot { border-top: 2px solid var(--border); }
+  html.mobile .ai-usage-tbl td, html.mobile .ai-usage-tbl tr.tot td { padding: 0; border: 0; }
+  html.mobile .ai-usage-tbl td:first-child { grid-column: 1 / -1; font-size: 14px; font-weight: 600; }
+  html.mobile .ai-usage-tbl td.num { text-align: left; font-size: 14px; }
+  html.mobile .ai-usage-tbl td.num::before { content: attr(data-l); display: block; font-size: 11.5px; font-weight: 400; color: var(--text-dim); }
 }
